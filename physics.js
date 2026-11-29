@@ -46,6 +46,11 @@
     return vin * r2 / (r1 + r2);
   }
 
+  function loopSourceVoltage(drops) {
+    if (!Array.isArray(drops) || drops.length < 2) throw new RangeError('drops must contain at least two voltage drops.');
+    return drops.reduce((total, drop) => total + requireFinitePositive('drop', drop), 0);
+  }
+
   function ledSeriesCurrent(supplyVoltage, ledDrop, resistance) {
     const supply = requireFinitePositive('supplyVoltage', supplyVoltage);
     const drop = requireFinitePositive('ledDrop', ledDrop);
@@ -105,6 +110,41 @@
     return requireFinitePositive('initialVoltage', initialVoltage) * Math.exp(-time / tau);
   }
 
+  function invertingGainMagnitude(inputResistance, feedbackResistance) {
+    return requireFinitePositive('feedbackResistance', feedbackResistance) / requireFinitePositive('inputResistance', inputResistance);
+  }
+
+  function transistorBaseCurrent(collectorCurrent, gain) {
+    return requireFinitePositive('collectorCurrent', collectorCurrent) / requireFinitePositive('gain', gain);
+  }
+
+  function binaryValue(bits) {
+    if (typeof bits !== 'string' || !/^[01]+$/.test(bits)) throw new RangeError('bits must be a non-empty binary string.');
+    return Number.parseInt(bits, 2);
+  }
+
+  function sensorValue(voltage, sensitivity) {
+    return requireFinitePositive('voltage', voltage) / requireFinitePositive('sensitivity', sensitivity);
+  }
+
+  function adcStep(voltageRange, bits) {
+    if (!Number.isInteger(bits) || bits < 1 || bits > 24) throw new RangeError('bits must be an integer from 1 to 24.');
+    return requireFinitePositive('voltageRange', voltageRange) / (2 ** bits);
+  }
+
+  function nyquistThreshold(maxFrequency) {
+    return 2 * requireFinitePositive('maxFrequency', maxFrequency);
+  }
+
+  function pwmAverageVoltage(supplyVoltage, dutyCycle) {
+    if (!Number.isFinite(dutyCycle) || dutyCycle <= 0 || dutyCycle > 1) throw new RangeError('dutyCycle must be in (0, 1].');
+    return requireFinitePositive('supplyVoltage', supplyVoltage) * dutyCycle;
+  }
+
+  function motorTorque(torqueConstant, current) {
+    return requireFinitePositive('torqueConstant', torqueConstant) * requireFinitePositive('current', current);
+  }
+
   function nearlyEqual(actual, expected, tolerance) {
     const limit = tolerance === undefined ? 1e-9 : Math.abs(tolerance);
     return Math.abs(actual - expected) <= limit;
@@ -117,6 +157,7 @@
     Object.freeze({ id: 'series-resistance', equation: 'Rₜ = R₁ + R₂ + …', calculate: seriesResistance }),
     Object.freeze({ id: 'parallel-resistance', equation: '1/Rₜ = 1/R₁ + 1/R₂ + …', calculate: parallelResistance }),
     Object.freeze({ id: 'voltage-divider', equation: 'Vout = Vin × R₂ ÷ (R₁ + R₂)', calculate: voltageDividerOutput }),
+    Object.freeze({ id: 'kvl-source', equation: 'Vs = sum of voltage drops', calculate: loopSourceVoltage }),
     Object.freeze({ id: 'led-series-current', equation: 'I = (Vs − VLED) ÷ R', calculate: ledSeriesCurrent }),
     Object.freeze({ id: 'resistor-power-current', equation: 'P = I²R', calculate: powerFromCurrent }),
     Object.freeze({ id: 'power-voltage-current', equation: 'P = VI', calculate: powerFromVoltageCurrent }),
@@ -127,7 +168,15 @@
     Object.freeze({ id: 'parallel-capacitance', equation: 'Cₜ = C₁ + C₂ + …', calculate: parallelCapacitance }),
     Object.freeze({ id: 'rc-time-constant', equation: 'τ = RC', calculate: rcTimeConstant }),
     Object.freeze({ id: 'capacitor-charging-voltage', equation: 'V = V₀(1 − e^(−t/RC))', calculate: capacitorChargingVoltage }),
-    Object.freeze({ id: 'capacitor-discharging-voltage', equation: 'V = V₀e^(−t/RC)', calculate: capacitorDischargingVoltage })
+    Object.freeze({ id: 'capacitor-discharging-voltage', equation: 'V = V₀e^(−t/RC)', calculate: capacitorDischargingVoltage }),
+    Object.freeze({ id: 'inverting-gain', equation: '|A| = Rf ÷ Ri', calculate: invertingGainMagnitude }),
+    Object.freeze({ id: 'bjt-base-current', equation: 'IB = IC ÷ β', calculate: transistorBaseCurrent }),
+    Object.freeze({ id: 'binary-value', equation: 'value = sum of place values', calculate: binaryValue }),
+    Object.freeze({ id: 'sensor-calibration', equation: 'reading = V ÷ sensitivity', calculate: sensorValue }),
+    Object.freeze({ id: 'adc-step', equation: 'Q = Vrange ÷ 2ⁿ', calculate: adcStep }),
+    Object.freeze({ id: 'nyquist-threshold', equation: 'fs > 2fmax', calculate: nyquistThreshold }),
+    Object.freeze({ id: 'pwm-voltage', equation: 'Veff = duty × Vs', calculate: pwmAverageVoltage }),
+    Object.freeze({ id: 'motor-torque', equation: 'T = Kt I', calculate: motorTorque })
   ]);
 
   root.CircuitPhysics = Object.freeze({
@@ -138,6 +187,7 @@
     seriesResistance,
     parallelResistance,
     voltageDividerOutput,
+    loopSourceVoltage,
     ledSeriesCurrent,
     powerFromCurrent,
     powerFromVoltageCurrent,
@@ -149,6 +199,14 @@
     rcTimeConstant,
     capacitorChargingVoltage,
     capacitorDischargingVoltage,
+    invertingGainMagnitude,
+    transistorBaseCurrent,
+    binaryValue,
+    sensorValue,
+    adcStep,
+    nyquistThreshold,
+    pwmAverageVoltage,
+    motorTorque,
     nearlyEqual
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -25,6 +25,17 @@ assert.ok(P.nearlyEqual(P.capacitorChargingVoltage(10, 1000, 100e-6, 0.1), 10 * 
 assert.equal(P.capacitorChargingVoltage(10, 1000, 100e-6, 0), 0);
 assert.ok(P.nearlyEqual(P.capacitorDischargingVoltage(10, 1000, 100e-6, 0.1), 10 * Math.exp(-1)));
 assert.equal(P.capacitorDischargingVoltage(10, 1000, 100e-6, 0), 10);
+assert.equal(P.loopSourceVoltage([3, 5]), 8);
+assert.equal(P.invertingGainMagnitude(1000, 4000), 4);
+assert.equal(P.transistorBaseCurrent(.2, 100), .002);
+assert.equal(P.binaryValue('1010'), 10);
+assert.equal(P.sensorValue(.5, .01), 50);
+assert.equal(P.adcStep(5, 8), 5/256);
+assert.equal(P.nyquistThreshold(100), 200);
+assert.equal(P.pwmAverageVoltage(12, .25), 3);
+assert.equal(P.motorTorque(.2, 5), 1);
+assert.throws(() => P.binaryValue('102'));
+assert.throws(() => P.adcStep(5, 0));
 
 const signatures = new Set();
 for (let seed = 1; seed <= 500; seed += 1) {

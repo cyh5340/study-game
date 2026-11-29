@@ -182,13 +182,67 @@
     return answerMission(rng,{id:'discharging-voltage',title:'Drain the capacitor',accent:'It decays, not drops.',type:'capacitor',metric:'CAPACITOR VOLTAGE',unit:'V',description:`A ${farads(capacitance)} capacitor charged to ${volts(initial)} discharges through ${ohms(resistance)}.`,specs:[['RC',`${ohms(resistance)} · ${farads(capacitance)}`],['TIME',seconds(time)],['FIND','VC']],circuit:{topology:'series',source:null,components:[{kind:'capacitor',label:'C',value:volts(initial)},{kind:'resistor',label:'R',value:ohms(resistance)}]},formula:'V = V₀e^(−t/RC)',prompt:`What voltage is left on the capacitor after ${seconds(time)}?`,correct:voltage,wrong:[initial*(1-Math.exp(-n)),initial*(1-n/5)],format:volts,equation:a=>`τ = ${seconds(tau)}, so V = ${volts(initial)} × e^(−${n}) = ${volts(a)}`,success:`After ${n}τ only ${Math.round(Math.exp(-n)*100)}% of the starting voltage remains; each τ removes 63% of what is left.`});
   }
 
+  function opAmpMission(rng) {
+    const input=pick(rng,[1000,2000,5000]); const gain=pick(rng,[2,3,4,5]); const feedback=input*gain;
+    return answerMission(rng,{id:'opamp-gain',title:'Set the amplifier',accent:'Feedback sets the gain.',type:'opamp',metric:'GAIN MAGNITUDE',unit:'×',description:'An ideal inverting op amp uses negative feedback. Its output reverses sign; find the gain magnitude.',specs:[['INPUT R',ohms(input)],['FEEDBACK R',ohms(feedback)],['FIND','|GAIN|']],formula:'|Vout / Vin| = Rf ÷ Ri',prompt:'What is the magnitude of the inverting gain?',correct:P.invertingGainMagnitude(input,feedback),wrong:[gain/2,gain*2],format:multiples,equation:a=>`|A| = ${ohms(feedback)} ÷ ${ohms(input)} = ${multiples(a)} (output inverted)`,success:'The feedback-to-input resistance ratio sets the inverting gain magnitude.'});
+  }
+
+  function bjtMission(rng) {
+    const collector=pick(rng,[.1,.2,.3,.4]); const gain=pick(rng,[50,100,200]); const base=P.transistorBaseCurrent(collector,gain);
+    return answerMission(rng,{id:'bjt-base',title:'Drive the transistor',accent:'Base current controls collector current.',type:'transistor',metric:'BASE CURRENT',unit:'A',description:'Use the stated active-region current gain β. A real switch needs extra base drive to ensure saturation.',specs:[['COLLECTOR I',amps(collector)],['GAIN β',`${gain}`],['FIND','BASE I']],formula:'IB = IC ÷ β',prompt:'What is the active-region base current?',correct:base,wrong:[base/2,base*2],format:amps,equation:a=>`IB = ${amps(collector)} ÷ ${gain} = ${amps(a)}`,success:'The stated gain relates collector current to base current in the active region.'});
+  }
+
+  function binaryMission(rng) {
+    const bits=pick(rng,['0101','0110','1001','1010','1100','1101','1110']); const value=P.binaryValue(bits);
+    return answerMission(rng,{id:'binary-value',title:'Decode the bits',accent:'Each place is a power of two.',type:'digital',metric:'DECIMAL VALUE',unit:'count',description:'Convert a four-bit unsigned binary number to decimal.',specs:[['BITS',bits],['BASE','2'],['FIND','BASE 10']],formula:'b₃×8 + b₂×4 + b₁×2 + b₀',prompt:`What decimal value does ${bits} represent?`,correct:value,wrong:[value+1,value+2],format:counts,equation:a=>`${bits}₂ = ${bits.split('').map((bit,i)=>Number(bit)*(2**(3-i))).join(' + ')} = ${counts(a)}`,success:'Each set bit contributes its power-of-two place value.'});
+  }
+
+  function sensorMission(rng) {
+    const temperature=pick(rng,[20,30,40,50,60,70,80]); const sensitivity=.01; const voltage=temperature*sensitivity;
+    return answerMission(rng,{id:'sensor-calibration',title:'Read the sensor',accent:'Convert voltage to temperature.',type:'sensor',metric:'TEMPERATURE',unit:'°C',description:'The lecture’s linear temperature sensor gives 0–1 V for 0–100 °C.',specs:[['OUTPUT',volts(voltage)],['SENSITIVITY','0.01 V/°C'],['FIND','TEMP']],formula:'T = V ÷ sensitivity',prompt:'What temperature does the sensor report?',correct:P.sensorValue(voltage,sensitivity),wrong:[temperature/2,temperature*2],format:degrees,equation:a=>`T = ${volts(voltage)} ÷ 0.01 V/°C = ${degrees(a)}`,success:'The calibration equation maps measured voltage back to temperature.'});
+  }
+
+  function adcMission(rng) {
+    const range=pick(rng,[3.2,4.8,6.4]); const bits=pick(rng,[4,6,8]); const step=P.adcStep(range,bits);
+    return answerMission(rng,{id:'adc-step',title:'Size the ADC step',accent:'More bits make smaller steps.',type:'digital',metric:'QUANTIZATION STEP',unit:'V',description:'An n-bit ADC divides its input voltage span into 2ⁿ quantization intervals.',specs:[['V RANGE',volts(range)],['BITS',`${bits}`],['FIND','STEP']],formula:'Q = Vrange ÷ 2ⁿ',prompt:'What voltage span does one ADC interval represent?',correct:step,wrong:[step/2,step*2],format:volts,equation:a=>`Q = ${volts(range)} ÷ 2^${bits} = ${volts(a)}`,success:'ADC resolution is the voltage range divided by the number of intervals.'});
+  }
+
+  function nyquistMission(rng) {
+    const max=pick(rng,[50,100,200,500,1000]); const threshold=P.nyquistThreshold(max);
+    return answerMission(rng,{id:'nyquist',title:'Avoid aliasing',accent:'Sample above twice the bandwidth.',type:'digital',metric:'NYQUIST BOUNDARY',unit:'Hz',description:'The sampling rate must be strictly greater than twice the highest signal frequency.',specs:[['MAX SIGNAL',hertz(max)],['RULE','fs > 2fmax'],['FIND','BOUNDARY']],formula:'boundary = 2 × fmax',prompt:'What boundary must the sample rate exceed?',correct:threshold,wrong:[max,threshold*2],format:hertz,equation:a=>`2 × ${hertz(max)} = ${hertz(a)}; choose fs > ${hertz(a)}`,success:'Sampling above this boundary avoids aliasing for a band-limited signal.'});
+  }
+
+  function pwmMission(rng) {
+    const supply=pick(rng,[6,9,12,24]); const duty=pick(rng,[.25,.5,.75]); const effective=P.pwmAverageVoltage(supply,duty);
+    return answerMission(rng,{id:'pwm-voltage',title:'Throttle the motor',accent:'Duty cycle controls average voltage.',type:'motor',metric:'EFFECTIVE VOLTAGE',unit:'V',description:'Fast PWM switching gives the motor an approximate effective supply voltage.',specs:[['SUPPLY',volts(supply)],['DUTY',`${duty*100}%`],['FIND','Veff']],formula:'Veff = duty × Vs',prompt:'What is the effective motor voltage?',correct:effective,wrong:[effective/2,effective*2],format:volts,equation:a=>`Veff = ${duty*100}% × ${volts(supply)} = ${volts(a)}`,success:'The duty cycle scales the average applied voltage.'});
+  }
+
+  function torqueMission(rng) {
+    const constant=pick(rng,[.1,.2,.25,.5]); const current=pick(rng,[2,3,4,5]); const torque=P.motorTorque(constant,current);
+    return answerMission(rng,{id:'motor-torque',title:'Turn the shaft',accent:'Torque follows current.',type:'motor',metric:'MOTOR TORQUE',unit:'N·m',description:'For a DC motor, electromagnetic torque is proportional to winding current.',specs:[['TORQUE K',`${constant} N·m/A`],['CURRENT',amps(current)],['FIND','TORQUE']],formula:'T = Kt × I',prompt:'What torque does the motor develop?',correct:torque,wrong:[torque/2,torque*2],format:torques,equation:a=>`T = ${constant} N·m/A × ${amps(current)} = ${torques(a)}`,success:'Current and torque constant determine electromagnetic torque.'});
+  }
+
+  function dividerMission(rng) {
+    const top=pick(rng,[1000,2000,3000,4000]); const bottom=pick(rng,[1000,2000,3000]); const supply=pick(rng,[5,9,12]); const output=P.voltageDividerOutput(supply,top,bottom);
+    return answerMission(rng,{id:'voltage-divider',title:'Tap the divider',accent:'Read the lower resistor.',type:'sensor',metric:'OUTPUT VOLTAGE',unit:'V',description:'Two resistors divide a source voltage. Assume the output is unloaded.',specs:[['SUPPLY',volts(supply)],['TOP R',ohms(top)],['BOTTOM R',ohms(bottom)]],formula:'Vout = Vin × Rbottom ÷ (Rtop + Rbottom)',prompt:'What voltage appears across the bottom resistor?',correct:output,wrong:[output/2,output*2],format:volts,equation:a=>`Vout = ${volts(supply)} × ${ohms(bottom)} ÷ (${ohms(top)} + ${ohms(bottom)}) = ${volts(a)}`,success:'The lower resistor gets its fraction of the source voltage.'});
+  }
+
+  function kvlMission(rng) {
+    const first=pick(rng,[2,3,4,5,6]); const second=pick(rng,[3,4,5,7,8]); const source=P.loopSourceVoltage([first,second]);
+    return answerMission(rng,{id:'kvl-source',title:'Close the voltage loop',accent:'Rises balance drops.',type:'series',metric:'SOURCE VOLTAGE',unit:'V',description:'Kirchhoff’s voltage law says the source rise balances all drops around a closed loop.',specs:[['DROP 1',volts(first)],['DROP 2',volts(second)],['FIND','SOURCE']],formula:'Vs = Vdrop1 + Vdrop2',prompt:'What source voltage balances these two drops?',correct:source,wrong:[Math.max(first,second),source*2],format:volts,equation:a=>`Vs = ${volts(first)} + ${volts(second)} = ${volts(a)}`,success:'The source rise equals the sum of the voltage drops.'});
+  }
+
   const sections = Object.freeze([
     ['Ohm’s law',[ledMission,currentMission,resistanceMission]],
     ['Series circuits',[seriesTotalMission,seriesCurrentMission,voltageDropMission]],
     ['Parallel circuits',[parallelTotalMission,branchCurrentMission,totalCurrentMission]],
     ['Mixed circuits',[mixedEquivalentMission,mixedCurrentMission,sectionVoltageMission]],
     ['Power',[powerVIMission,powerHeatMission,fuseMission]],
-    ['Capacitors',[capacitorChargeMission,capacitorEnergyMission,seriesCapacitanceMission,parallelCapacitanceMission,timeConstantMission,chargingVoltageMission,dischargingVoltageMission]]
+    ['Capacitors',[capacitorChargeMission,capacitorEnergyMission,seriesCapacitanceMission,parallelCapacitanceMission,timeConstantMission,chargingVoltageMission,dischargingVoltageMission]],
+    ['Circuit laws',[dividerMission,kvlMission]],
+    ['Op amps and transistors',[opAmpMission,bjtMission]],
+    ['Digital and sensing',[binaryMission,sensorMission,adcMission,nyquistMission]],
+    ['Motor control',[pwmMission,torqueMission]]
   ]);
   const generators = Object.freeze(sections.flatMap(([, sectionGenerators]) => sectionGenerators));
   function createCampaign(seed = randomSeed()) {
@@ -209,12 +263,17 @@
   function number(v){ return Number(v.toFixed(3)); }
   function ohms(v){ return v>=1000?`${number(v/1000)} kΩ`:`${number(v)} Ω`; }
   function amps(v){ return v<1?`${number(v*1000)} mA`:`${number(v)} A`; }
-  function volts(v){ return `${number(v)} V`; }
+  function volts(v){ return `${Number(v.toFixed(v < 1 ? 5 : 3))} V`; }
   function watts(v){ return `${number(v)} W`; }
   function farads(v){ return `${number(v*1e6)} µF`; }
   function coulombs(v){ return v<1e-3?`${number(v*1e6)} µC`:`${number(v*1e3)} mC`; }
   function joules(v){ return v<1?`${number(v*1e3)} mJ`:`${number(v)} J`; }
   function seconds(v){ return v<1?`${number(v*1e3)} ms`:`${number(v)} s`; }
+  function multiples(v){ return `${number(v)}×`; }
+  function counts(v){ return `${number(v)}`; }
+  function degrees(v){ return `${number(v)} °C`; }
+  function hertz(v){ return `${number(v)} Hz`; }
+  function torques(v){ return `${number(v)} N·m`; }
 
   root.CircuitLevelFactory = Object.freeze({ createCampaign, createEndlessMission, seededRandom, missionCount:generators.length * 2 });
 })(typeof window !== 'undefined' ? window : globalThis);

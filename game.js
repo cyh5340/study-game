@@ -480,8 +480,9 @@ function formatCurrent(value) {
 
 function formatResult(value, level) {
   if (level.unit === 'Ω') return value >= 1000 ? `${Number((value/1000).toFixed(2))} kΩ` : `${Number(value.toFixed(2))} Ω`;
-  if (level.unit === 'V') return `${Number(value.toFixed(2))} V`;
+  if (level.unit === 'V') return `${Number(value.toFixed(value < 1 ? 5 : 2))} V`;
   if (level.unit === 'W') return `${Number(value.toFixed(2))} W`;
+  if (level.unit !== 'A') return `${Number(value.toFixed(4))}${level.unit === '×' || level.unit === 'count' ? '' : ' '}${level.unit === 'count' ? '' : level.unit}`;
   if (value < 1) return `${formatCurrent(value * 1000)} mA`;
   return `${Number(value.toFixed(2))} A`;
 }

@@ -1,13 +1,13 @@
-const CACHE_NAME = 'circuit-runner-v22';
+const CACHE_NAME = 'circuit-runner-v23';
 const APP_FILES = [
   './',
-  './index.html?v=22',
-  './styles.css?v=22',
-  './physics.js?v=22',
-  './levels.js?v=22',
-  './game.js?v=22',
-  './pwa.js?v=22',
-  './manifest.webmanifest?v=22',
+  './index.html?v=23',
+  './styles.css?v=23',
+  './physics.js?v=23',
+  './levels.js?v=23',
+  './game.js?v=23',
+  './pwa.js?v=23',
+  './manifest.webmanifest?v=23',
   './icons/app-icon.svg'
 ];
 
@@ -31,10 +31,10 @@ self.addEventListener('fetch', event => {
       fetch(event.request)
         .then(response => {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put('./index.html?v=22', copy));
+          caches.open(CACHE_NAME).then(cache => cache.put('./index.html?v=23', copy));
           return response;
         })
-        .catch(() => caches.match('./index.html?v=22'))
+        .catch(() => caches.match('./index.html?v=23'))
     );
     return;
   }

@@ -35,18 +35,19 @@ Build a browser game that turns introductory DC circuit analysis into a closed-l
 
 ### 3. Circuit curriculum
 
-- [x] Fifteen-mission campaign.
+- [x] Sixty-four-mission campaign (32 concepts, two randomized passes).
 - [x] Series resistance, current, and voltage-drop levels.
 - [x] Parallel equivalent resistance and branch-current levels.
 - [x] Mixed-network reduction and section-voltage levels.
 - [x] Power and thermal-limit levels.
 - [x] Current-protection boss level.
+- [x] Lecture-based missions for KVL, voltage dividers, op amps, BJTs, digital values, sensing, ADCs, PWM, and motors.
 
 ### 4. Polish and validation
 
 - [ ] Add sound and reduced-motion controls.
 - [ ] Play-test difficulty and input timing.
-- [ ] Validate equations against generated test cases.
+- [x] Validate equations against generated test cases.
 - [ ] Test on desktop and mobile browsers.
 
 ## Vertical-slice acceptance criteria
