@@ -32,18 +32,23 @@
     }
     return result;
   }
-  // Distractors like [x/2, x*2] always bracket the answer, so "pick the middle value" would always win.
-  // Two times in three, mirror one distractor across the other (geometrically) so the answer is lowest, middle or highest.
+  // Raw distractors give the answer's rank away: [x/2, x*2] always brackets it, [Rₜ, R₁+R₂] always sits above it.
+  // Rearrange them so the answer is lowest, middle or highest one time in three each.
   function unbracket(rng, correct, wrong) {
+    if (wrong.length !== 2) return wrong;
     const [low, high] = [...wrong].sort((a, b) => a - b);
-    if (wrong.length !== 2 || !(low < correct && correct < high)) return wrong;
     const roll = rng();
     if (roll < 1 / 3) return wrong;
-    return roll < 2 / 3 ? [low, low * low / correct] : [high, high * high / correct];
+    // Bracketed: mirror one distractor across the other (geometrically).
+    if (low < correct && correct < high) return roll < 2 / 3 ? [low, low * low / correct] : [high, high * high / correct];
+    // One-sided: flip one or both across the answer; c²/x keeps each one's ratio distance from it.
+    const flip = value => correct * correct / value;
+    return roll < 2 / 3 ? [flip(wrong[0]), wrong[1]] : wrong.map(flip);
   }
-  function choices(rng, correct, wrong, formatter) {
+  // mirror:false is for answers that must stay whole numbers; that generator spreads the answer's rank itself.
+  function choices(rng, correct, wrong, formatter, mirror = true) {
     // Dedupe on significant figures, not decimals: capacitor answers are micro-scale.
-    const unique = [...new Map([correct, ...unbracket(rng, correct, wrong)].map(value => [value.toPrecision(6), value])).values()].slice(0, 3);
+    const unique = [...new Map([correct, ...(mirror ? unbracket(rng, correct, wrong) : wrong)].map(value => [value.toPrecision(6), value])).values()].slice(0, 3);
     if (unique.length !== 3) throw new Error('Mission generator produced duplicate choices.');
     return shuffle(rng, unique.map(value => Object.freeze({ value, label: formatter(value) })));
   }
@@ -140,8 +145,8 @@
   }
 
   function answerMission(rng, config) {
-    const { correct, wrong, format, equation, ...rest } = config;
-    return freeze({ ...rest, target:correct, calculate:value=>value, choices:choices(rng,correct,wrong,format), equation:(_,answer)=>equation(answer) }, correct);
+    const { correct, wrong, format, equation, mirror, ...rest } = config;
+    return freeze({ ...rest, target:correct, calculate:value=>value, choices:choices(rng,correct,wrong,format,mirror), equation:(_,answer)=>equation(answer) }, correct);
   }
 
   const microfarads=[10,22,47,100,220,470];
@@ -193,8 +198,8 @@
   }
 
   function binaryMission(rng) {
-    const bits=pick(rng,['0101','0110','1001','1010','1100','1101','1110']); const value=P.binaryValue(bits);
-    return answerMission(rng,{id:'binary-value',title:'Decode the bits',accent:'Each place is a power of two.',type:'digital',metric:'DECIMAL VALUE',unit:'count',description:'Convert a four-bit unsigned binary number to decimal.',specs:[['BITS',bits],['BASE','2'],['FIND','BASE 10']],formula:'b₃×8 + b₂×4 + b₁×2 + b₀',prompt:`What decimal value does ${bits} represent?`,correct:value,wrong:[value+1,value+2],format:counts,equation:a=>`${bits}₂ = ${bits.split('').map((bit,i)=>Number(bit)*(2**(3-i))).join(' + ')} = ${counts(a)}`,success:'Each set bit contributes its power-of-two place value.'});
+    const bits=pick(rng,['0101','0110','1001','1010','1100','1101','1110']); const value=P.binaryValue(bits); const offsets=pick(rng,[[1,2],[-1,1],[-2,-1]]);
+    return answerMission(rng,{id:'binary-value',title:'Decode the bits',accent:'Each place is a power of two.',type:'digital',metric:'DECIMAL VALUE',unit:'count',description:'Convert a four-bit unsigned binary number to decimal.',specs:[['BITS',bits],['BASE','2'],['FIND','BASE 10']],formula:'b₃×8 + b₂×4 + b₁×2 + b₀',prompt:`What decimal value does ${bits} represent?`,correct:value,wrong:offsets.map(o=>value+o),mirror:false,format:counts,equation:a=>`${bits}₂ = ${bits.split('').map((bit,i)=>Number(bit)*(2**(3-i))).join(' + ')} = ${counts(a)}`,success:'Each set bit contributes its power-of-two place value.'});
   }
 
   function sensorMission(rng) {
@@ -222,6 +227,44 @@
     return answerMission(rng,{id:'motor-torque',title:'Turn the shaft',accent:'Torque follows current.',type:'motor',metric:'MOTOR TORQUE',unit:'N·m',description:'For a DC motor, electromagnetic torque is proportional to winding current.',specs:[['TORQUE K',`${constant} N·m/A`],['CURRENT',amps(current)],['FIND','TORQUE']],formula:'T = Kt × I',prompt:'What torque does the motor develop?',correct:torque,wrong:[torque/2,torque*2],format:torques,equation:a=>`T = ${constant} N·m/A × ${amps(current)} = ${torques(a)}`,success:'Current and torque constant determine electromagnetic torque.'});
   }
 
+  // Torque–speed missions follow Actuators slides 8–10, HW5 Q4 and Final 2025 Q16, in the course's oz-in and rpm.
+  const motorCircuit = value => ({ topology:'series', source:null, components:[{ kind:'motor', label:'M', value }] });
+
+  function stallTorqueMission(rng) {
+    const kt=pick(rng,[.05,.1,.2]); const voltage=pick(rng,[12,24]); const resistance=pick(rng,[2,4]); const stall=P.stallTorque(kt,voltage,resistance);
+    return answerMission(rng,{id:'stall-torque',title:'Stall the rotor',accent:'Zero speed, maximum torque.',type:'motor',metric:'STALL TORQUE',unit:'N·m',description:'At stall the shaft is not turning, so there is no back-EMF: only the winding resistance limits the current.',specs:[['SUPPLY',volts(voltage)],['WINDING R',ohms(resistance)],['Kt',`${kt} N·m/A`]],circuit:{topology:'series',source:volts(voltage),components:[{kind:'resistor',label:'Rw',value:ohms(resistance)},{kind:'motor',label:'M',value:`${kt} N·m/A`}]},formula:'Ts = Kt × V ÷ R',prompt:'What torque does the motor produce at stall?',correct:stall,wrong:[kt*voltage,stall/2],format:torques,equation:a=>`Ts = ${kt} N·m/A × ${volts(voltage)} ÷ ${ohms(resistance)} = ${torques(a)}`,success:'Stall current is V ÷ R, and torque is Kt times that current.'});
+  }
+
+  function noLoadSpeedMission(rng) {
+    const voltage=pick(rng,[6,12,24]); const ke=pick(rng,[.02,.05,.1]); const speed=P.noLoadSpeed(voltage,ke);
+    return answerMission(rng,{id:'no-load-speed',title:'Spin up free',accent:'Back-EMF balances the supply.',type:'motor',metric:'NO-LOAD SPEED',unit:'rad/s',description:'With no load the motor speeds up until its back-EMF (Ke × ω) almost equals the supply voltage.',specs:[['SUPPLY',volts(voltage)],['Ke',`${ke} V·s/rad`],['FIND','ωNL']],circuit:motorCircuit(`${ke} V·s/rad`),formula:'ωNL = V ÷ Ke',prompt:'What is the no-load speed in rad/s?',correct:speed,wrong:[speed*60/(2*Math.PI),speed/2],format:radps,equation:a=>`ωNL = ${volts(voltage)} ÷ ${ke} V·s/rad = ${radps(a)} (≈ ${rpm(a*60/(2*Math.PI))})`,success:'No-load speed scales with supply voltage, so a lower voltage slows the free-running motor.'});
+  }
+
+  function torqueAtSpeedMission(rng) {
+    const stall=pick(rng,[10,20,50,100]); const noLoad=pick(rng,[1000,2000,5000]); const fraction=pick(rng,[.2,.25,.4,.6,.75,.8]); const speed=fraction*noLoad; const torque=P.loadLineTorque(stall,noLoad,speed);
+    return answerMission(rng,{id:'torque-at-speed',title:'Read the load line',accent:'Torque falls as speed rises.',type:'motor',metric:'MOTOR TORQUE',unit:'oz-in',description:`At full voltage the motor stalls at ${ozIn(stall)} and runs free at ${rpm(noLoad)}. The torque–speed curve is a straight line between them.`,specs:[['STALL Ts',ozIn(stall)],['NO-LOAD',rpm(noLoad)],['SPEED',rpm(speed)]],circuit:motorCircuit(rpm(speed)),formula:'T = Ts − (Ts ÷ ωNL) × ω',prompt:`How much torque does the motor exert at ${rpm(speed)}?`,correct:torque,wrong:[stall*fraction,stall],format:ozIn,equation:a=>`T = ${ozIn(stall)} − (${ozIn(stall)} ÷ ${rpm(noLoad)}) × ${rpm(speed)} = ${ozIn(a)}`,success:'Every operating point on the load line trades torque for speed.'});
+  }
+
+  function gearedTorqueMission(rng) {
+    const stall=pick(rng,[10,20,50,100]); const noLoad=pick(rng,[1200,2400,3600]); const ratio=pick(rng,[2,3,4]); const fraction=pick(rng,[.2,.25,.4,.5,.6]);
+    const outStall=P.gearedTorque(stall,ratio); const outNoLoad=P.gearedSpeed(noLoad,ratio); const speed=fraction*outNoLoad; const torque=P.loadLineTorque(outStall,outNoLoad,speed);
+    return answerMission(rng,{id:'geared-torque',title:'Gear it down',accent:'More torque, less speed.',type:'motor',metric:'OUTPUT TORQUE',unit:'oz-in',description:`A ${ratio}:1 gearbox is fitted to a motor that stalls at ${ozIn(stall)} and runs free at ${rpm(noLoad)}. Find the torque at the gearbox output.`,specs:[['MOTOR Ts / ωNL',`${ozIn(stall)} / ${rpm(noLoad)}`],['GEARBOX',`${ratio}:1`],['OUTPUT SPEED',rpm(speed)]],circuit:motorCircuit(`${ratio}:1`),formula:'Ts′ = N·Ts, ωNL′ = ωNL ÷ N, T = Ts′ − (Ts′ ÷ ωNL′) × ω',prompt:`What output torque does the geared motor exert at ${rpm(speed)}?`,correct:torque,wrong:[P.loadLineTorque(stall,noLoad,speed),outStall],format:ozIn,equation:a=>`Ts′ = ${ratio} × ${ozIn(stall)} = ${ozIn(outStall)}, ωNL′ = ${rpm(noLoad)} ÷ ${ratio} = ${rpm(outNoLoad)}; T = ${ozIn(outStall)} − (${ozIn(outStall)} ÷ ${rpm(outNoLoad)}) × ${rpm(speed)} = ${ozIn(a)}`,success:'The gearbox multiplies stall torque by N and divides no-load speed by N.'});
+  }
+
+  function pwmOperatingPointMission(rng) {
+    const stall=pick(rng,[10,20,50,100]); const noLoad=pick(rng,[1200,2400,3600]); const ratio=pick(rng,[2,3]); const duty=pick(rng,[.5,.6,.7,.75,.8]); const fraction=pick(rng,[.2,.25,.3,.4]);
+    // Real slips (forgot the speed term or the gearbox) land below the answer or above 100%, which gives it away.
+    const offsets=pick(rng,[[.1,.2],[-.1,.1],[-.2,-.1]]);
+    const outStall=P.gearedTorque(stall,ratio); const outNoLoad=P.gearedSpeed(noLoad,ratio); const speed=fraction*outNoLoad; const torque=(duty-fraction)*outStall;
+    const required=P.pwmForOperatingPoint(outStall,outNoLoad,speed,torque);
+    return answerMission(rng,{id:'pwm-operating-point',title:'Hit the operating point',accent:'PWM shifts the whole curve.',type:'motor',metric:'PWM DUTY',unit:'%',description:`A motor (Ts = ${ozIn(stall)}, ωNL = ${rpm(noLoad)} at full voltage) drives a ${ratio}:1 gearbox. The load needs ${ozIn(torque)} at ${rpm(speed)} at the output.`,specs:[['MOTOR Ts / ωNL',`${ozIn(stall)} / ${rpm(noLoad)}`],['GEARBOX',`${ratio}:1`],['OPERATING POINT',`${ozIn(torque)} @ ${rpm(speed)}`]],circuit:motorCircuit(`${ratio}:1`),formula:'D = T ÷ Ts′ + ω ÷ ωNL′',prompt:'What PWM duty cycle reaches this operating point?',correct:required,wrong:offsets.map(o=>required+o),mirror:false,format:percent,equation:a=>`Geared: Ts′ = ${ozIn(outStall)}, ωNL′ = ${rpm(outNoLoad)}; D = ${ozIn(torque)} ÷ ${ozIn(outStall)} + ${rpm(speed)} ÷ ${rpm(outNoLoad)} = ${percent(a)}`,success:'PWM scales stall torque and no-load speed together, so the slope of the load line stays the same.'});
+  }
+
+  function mechanicalPowerMission(rng) {
+    const torque=pick(rng,[.05,.1,.2,.5]); const speed=pick(rng,[600,1200,3000,6000]); const omega=P.rpmToRadPerSecond(speed); const power=P.mechanicalPower(torque,omega);
+    return answerMission(rng,{id:'mechanical-power',title:'Size the motor',accent:'Beware of units.',type:'motor',metric:'MECHANICAL POWER',unit:'W',description:'The load needs this torque at this speed. Convert rpm to rad/s before multiplying.',specs:[['TORQUE',torques(torque)],['SPEED',rpm(speed)],['FIND','POWER']],circuit:motorCircuit(rpm(speed)),formula:'P = T × ω, ω = rpm × 2π ÷ 60',prompt:'How much mechanical power does the load need?',correct:power,wrong:[torque*speed,torque*speed/60],format:watts,equation:a=>`ω = ${rpm(speed)} × 2π ÷ 60 = ${radps(omega)}; P = ${torques(torque)} × ${radps(omega)} = ${watts(a)}`,success:'Pick a motor rated for about 1.5–2× this power (slide 10).'});
+  }
+
   function dividerMission(rng) {
     const top=pick(rng,[1000,2000,3000,4000]); const bottom=pick(rng,[1000,2000,3000]); const supply=pick(rng,[5,9,12]); const output=P.voltageDividerOutput(supply,top,bottom);
     return answerMission(rng,{id:'voltage-divider',title:'Tap the divider',accent:'Read the lower resistor.',type:'sensor',metric:'OUTPUT VOLTAGE',unit:'V',description:'Two resistors divide a source voltage. Assume the output is unloaded.',specs:[['SUPPLY',volts(supply)],['TOP R',ohms(top)],['BOTTOM R',ohms(bottom)]],formula:'Vout = Vin × Rbottom ÷ (Rtop + Rbottom)',prompt:'What voltage appears across the bottom resistor?',correct:output,wrong:[output/2,output*2],format:volts,equation:a=>`Vout = ${volts(supply)} × ${ohms(bottom)} ÷ (${ohms(top)} + ${ohms(bottom)}) = ${volts(a)}`,success:'The lower resistor gets its fraction of the source voltage.'});
@@ -242,7 +285,7 @@
     ['Circuit laws',[dividerMission,kvlMission]],
     ['Op amps and transistors',[opAmpMission,bjtMission]],
     ['Digital and sensing',[binaryMission,sensorMission,adcMission,nyquistMission]],
-    ['Motor control',[pwmMission,torqueMission]]
+    ['Motors and torque',[torqueMission,stallTorqueMission,noLoadSpeedMission,torqueAtSpeedMission,gearedTorqueMission,pwmMission,pwmOperatingPointMission,mechanicalPowerMission]]
   ]);
   const generators = Object.freeze(sections.flatMap(([, sectionGenerators]) => sectionGenerators));
   function createCampaign(seed = randomSeed()) {
@@ -274,6 +317,10 @@
   function degrees(v){ return `${number(v)} °C`; }
   function hertz(v){ return `${number(v)} Hz`; }
   function torques(v){ return `${number(v)} N·m`; }
+  function ozIn(v){ return `${number(v)} oz-in`; }
+  function rpm(v){ return `${number(v)} rpm`; }
+  function radps(v){ return `${number(v)} rad/s`; }
+  function percent(v){ return `${number(v*100)}%`; }
 
   root.CircuitLevelFactory = Object.freeze({ createCampaign, createEndlessMission, seededRandom, missionCount:generators.length * 2 });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -145,6 +145,48 @@
     return requireFinitePositive('torqueConstant', torqueConstant) * requireFinitePositive('current', current);
   }
 
+  // DC motor steady state (Actuators slides 8–10). Kt and Ke are numerically equal in SI units.
+  function stallTorque(torqueConstant, voltage, resistance) {
+    return motorTorque(torqueConstant, ohmsCurrent(voltage, resistance));
+  }
+
+  function noLoadSpeed(voltage, backEmfConstant) {
+    return requireFinitePositive('voltage', voltage) / requireFinitePositive('backEmfConstant', backEmfConstant);
+  }
+
+  // Linear torque-speed (load) line: T = Ts − (Ts/ωNL)ω. Any consistent units; the course uses oz-in and rpm.
+  function loadLineTorque(stallTorqueValue, noLoadSpeedValue, speed) {
+    const ts = requireFinitePositive('stallTorque', stallTorqueValue);
+    const nl = requireFinitePositive('noLoadSpeed', noLoadSpeedValue);
+    if (!Number.isFinite(speed) || speed < 0 || speed > nl) throw new RangeError('speed must be from 0 to the no-load speed.');
+    return ts - (ts / nl) * speed;
+  }
+
+  // Ideal N:1 reduction gearbox: N times the torque, 1/N the speed.
+  function gearedTorque(torque, ratio) {
+    return requireFinitePositive('torque', torque) * requireFinitePositive('ratio', ratio);
+  }
+
+  function gearedSpeed(speed, ratio) {
+    return requireFinitePositive('speed', speed) / requireFinitePositive('ratio', ratio);
+  }
+
+  // PWM duty D scales Ts and ωNL by D but keeps the slope, so T = D·Ts − (Ts/ωNL)ω gives D = T/Ts + ω/ωNL.
+  // A result above 1 means the operating point is out of reach at this supply voltage.
+  function pwmForOperatingPoint(stallTorqueValue, noLoadSpeedValue, speed, torque) {
+    const ts = requireFinitePositive('stallTorque', stallTorqueValue);
+    const nl = requireFinitePositive('noLoadSpeed', noLoadSpeedValue);
+    return requireFinitePositive('torque', torque) / ts + requireFinitePositive('speed', speed) / nl;
+  }
+
+  function rpmToRadPerSecond(rpm) {
+    return requireFinitePositive('rpm', rpm) * 2 * Math.PI / 60;
+  }
+
+  function mechanicalPower(torque, angularSpeed) {
+    return requireFinitePositive('torque', torque) * requireFinitePositive('angularSpeed', angularSpeed);
+  }
+
   function nearlyEqual(actual, expected, tolerance) {
     const limit = tolerance === undefined ? 1e-9 : Math.abs(tolerance);
     return Math.abs(actual - expected) <= limit;
@@ -176,7 +218,15 @@
     Object.freeze({ id: 'adc-step', equation: 'Q = Vrange ÷ 2ⁿ', calculate: adcStep }),
     Object.freeze({ id: 'nyquist-threshold', equation: 'fs > 2fmax', calculate: nyquistThreshold }),
     Object.freeze({ id: 'pwm-voltage', equation: 'Veff = duty × Vs', calculate: pwmAverageVoltage }),
-    Object.freeze({ id: 'motor-torque', equation: 'T = Kt I', calculate: motorTorque })
+    Object.freeze({ id: 'motor-torque', equation: 'T = Kt I', calculate: motorTorque }),
+    Object.freeze({ id: 'stall-torque', equation: 'Ts = Kt V ÷ R', calculate: stallTorque }),
+    Object.freeze({ id: 'no-load-speed', equation: 'ωNL = V ÷ Ke', calculate: noLoadSpeed }),
+    Object.freeze({ id: 'load-line-torque', equation: 'T = Ts − (Ts ÷ ωNL)ω', calculate: loadLineTorque }),
+    Object.freeze({ id: 'geared-torque', equation: 'Tout = N × Tin', calculate: gearedTorque }),
+    Object.freeze({ id: 'geared-speed', equation: 'ωout = ωin ÷ N', calculate: gearedSpeed }),
+    Object.freeze({ id: 'pwm-operating-point', equation: 'D = T ÷ Ts + ω ÷ ωNL', calculate: pwmForOperatingPoint }),
+    Object.freeze({ id: 'rpm-to-rad-per-second', equation: 'ω = rpm × 2π ÷ 60', calculate: rpmToRadPerSecond }),
+    Object.freeze({ id: 'mechanical-power', equation: 'P = Tω', calculate: mechanicalPower })
   ]);
 
   root.CircuitPhysics = Object.freeze({
@@ -207,6 +257,14 @@
     nyquistThreshold,
     pwmAverageVoltage,
     motorTorque,
+    stallTorque,
+    noLoadSpeed,
+    loadLineTorque,
+    gearedTorque,
+    gearedSpeed,
+    pwmForOperatingPoint,
+    rpmToRadPerSecond,
+    mechanicalPower,
     nearlyEqual
   });
 })(typeof window !== 'undefined' ? window : globalThis);

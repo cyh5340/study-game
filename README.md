@@ -38,6 +38,8 @@ After the first successful load, the service worker caches every required file. 
 
 The first playable mission asks the player to choose a series resistor that drives a 2 V LED at 20 mA from a 9 V supply.
 
-The 64-mission campaign runs two randomized passes through 32 topics. Alongside DC circuits and capacitors, it covers Kirchhoff's voltage law, voltage dividers, op amp gain, BJT base drive, binary values, sensor calibration, ADC quantization and sampling, PWM motor voltage, and motor torque. Endless mode draws from the same question bank.
+The 76-mission campaign runs two randomized passes through 38 topics. Alongside DC circuits and capacitors, it covers Kirchhoff's voltage law, voltage dividers, op amp gain, BJT base drive, binary values, sensor calibration, ADC quantization and sampling, PWM motor voltage, and DC motor torque: stall torque, no-load speed, torque–speed curves, gearboxes, PWM operating points, and mechanical power. Endless mode draws from the same question bank.
 
 Run `node tests/physics.test.js` to verify the calculation functions and generated missions.
+
+See [LEVELS.md](LEVELS.md) for which mission tests which physics, the `physics.js` function behind each answer, and what the tests check.

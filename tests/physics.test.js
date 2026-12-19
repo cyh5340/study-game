@@ -34,6 +34,18 @@ assert.equal(P.adcStep(5, 8), 5/256);
 assert.equal(P.nyquistThreshold(100), 200);
 assert.equal(P.pwmAverageVoltage(12, .25), 3);
 assert.equal(P.motorTorque(.2, 5), 1);
+// Torque–speed values from the course: Final 2025 Q16, HW5 Q4, Actuators slide 10.
+assert.ok(P.nearlyEqual(P.stallTorque(.1, 12, 4), .3));
+assert.equal(P.noLoadSpeed(12, .05), 240);
+assert.equal(P.loadLineTorque(100, 1000, 200), 80);                          // Final Q16b
+assert.equal(P.gearedTorque(100, 3), 300);                                   // Final Q16c
+assert.ok(P.nearlyEqual(P.gearedSpeed(1000, 3), 1000 / 3));
+assert.ok(P.nearlyEqual(P.pwmForOperatingPoint(300, 1000 / 3, 100, 150), .8)); // Final Q16d: 80%
+assert.equal(P.loadLineTorque(10, 1000, 750), 2.5);                          // HW5 4b
+assert.ok(P.nearlyEqual(P.pwmForOperatingPoint(10, 1000, 500, 3), .8));       // HW5 4c: 80%
+assert.ok(P.nearlyEqual(P.pwmForOperatingPoint(20, 500, 250, 8), .9));        // HW5 4d: 90% with 2:1 gearing
+assert.ok(P.nearlyEqual(P.mechanicalPower(.5 * 0.00706155, P.rpmToRadPerSecond(5000)), 1.85, .01)); // slide 10: 0.5 oz-in at 5000 rpm
+assert.throws(() => P.loadLineTorque(10, 1000, 1001));
 assert.throws(() => P.binaryValue('102'));
 assert.throws(() => P.adcStep(5, 0));
 
@@ -74,14 +86,21 @@ assert.deepEqual(
 );
 assert.ok(signatures.size > 450, 'campaign numbers should vary substantially between seeds');
 
-// "Always pick the middle value" must not be a winning strategy.
-const ranks = [0, 0, 0];
+// "Always pick the lowest/middle/highest value" must not win on ANY mission, not just on average.
+const ranksByMission = {};
 for (let seed = 1; seed <= 500; seed += 1) {
   factory.createCampaign(seed).forEach(level => {
+    const ranks = ranksByMission[level.id.replace(/-\d+$/, '')] ??= [0, 0, 0];
+    if (level.unit === '%') assert.ok(level.choices.every(choice => choice.value > 0 && choice.value <= 1 + 1e-9), `${level.id}: a duty cycle above 100% gives the answer away`);
     ranks[[...level.choices].sort((a, b) => a.value - b.value).findIndex(choice => choice.value === level.correctValue)] += 1;
   });
 }
-const medianShare = ranks[1] / (ranks[0] + ranks[1] + ranks[2]);
-assert.ok(medianShare < .5, `correct answer is the median value ${Math.round(medianShare * 100)}% of the time`);
+Object.entries(ranksByMission).forEach(([id, ranks]) => {
+  const total = ranks[0] + ranks[1] + ranks[2];
+  ranks.forEach((count, rank) => assert.ok(count / total >= .25,
+    `${id}: correct answer is the ${['lowest', 'middle', 'highest'][rank]} choice only ${Math.round(count / total * 100)}% of the time (${ranks.join('/')})`));
+});
+const binary = factory.createCampaign(1).find(level => level.id.startsWith('binary-value'));
+assert.ok(binary.choices.every(choice => Number.isInteger(choice.value)), 'binary choices must be whole numbers');
 
 console.log(`Validated ${P.PHYSICS_RULES.length} deterministic rules across ${(500 * factory.missionCount).toLocaleString("en-US")} randomized mission variants.`);

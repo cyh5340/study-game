@@ -35,7 +35,8 @@ Build a browser game that turns introductory DC circuit analysis into a closed-l
 
 ### 3. Circuit curriculum
 
-- [x] Sixty-four-mission campaign (32 concepts, two randomized passes).
+- [x] Seventy-six-mission campaign (38 concepts, two randomized passes).
+- [x] DC motor torque–speed missions from the Actuators slides (Final 2025 Q16, HW5 Q4).
 - [x] Series resistance, current, and voltage-drop levels.
 - [x] Parallel equivalent resistance and branch-current levels.
 - [x] Mixed-network reduction and section-voltage levels.
